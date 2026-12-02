@@ -1,3 +1,4 @@
+import { createAnnouncements, type AnnouncementsModule } from './announcements/setup.js';
 import { Collector } from './collector/collector.js';
 import { NodeProbe } from './collector/node-probe.js';
 import { MAX_REORG_DEPTH } from './collector/reorg.js';
@@ -47,6 +48,8 @@ export interface Components {
   readonly retention: RetentionJob;
   readonly commands: CommandPoller | null;
   readonly commandsSync: BotCommandsSync | null;
+  /** Null when announcements are off. */
+  readonly announcements: AnnouncementsModule | null;
 }
 
 function buildMonitor(core: Core): HealthMonitor {
@@ -145,5 +148,6 @@ export function buildComponents(config: Config, overrides: AppOverrides): Compon
     retention: buildRetention(core),
     commands: commands?.poller ?? null,
     commandsSync: commands?.commandsSync ?? null,
+    announcements: createAnnouncements(core, overrides),
   };
 }

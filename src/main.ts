@@ -19,6 +19,9 @@ async function main(): Promise<void> {
   registerSecret(config.botToken);
   registerSecret(config.heartbeatUrl);
   registerSecret(config.discordWebhookUrl);
+  registerSecret(config.announcements?.signingKey ?? null);
+  registerSecret(config.announcements?.discord?.token ?? null);
+  registerSecret(config.announcements?.expoAccessToken ?? null);
   const log = createLogger(config.logLevel);
   const app = createApp(config, { log });
   const startup = new AbortController();
@@ -55,6 +58,7 @@ async function main(): Promise<void> {
     commands: config.botToken !== null,
     heartbeat: config.heartbeatUrl !== null,
     discord: config.isDryRun || config.discordWebhookUrl !== null,
+    announcements: config.announcements !== null,
   });
   try {
     await app.start(startup.signal);

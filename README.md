@@ -93,6 +93,7 @@ Salin `.env.example` menjadi `.env`, lalu isi. Semua variabel:
 | `ALERT_COOLDOWN_MINUTES`       | `10`            | Insiden sejenis yang kambuh dalam masa ini tidak di-alert ulang, kecuali masih berlangsung setelah cooldown habis |
 | `HEARTBEAT_URL`                | kosong          | Di-ping tiap 60 detik selama collector sehat (mis. healthchecks.io)                                               |
 | `DISCORD_WEBHOOK_BLOCK_UPDATE` | kosong          | Opsional, **rahasia**. Webhook Discord `#block-update`; kosong = Discord mati (bagian 10)                         |
+| `ANNOUNCE_SIGNING_KEY` dst.    | kosong          | Opsional. Modul pengumuman, lihat bagian 11 dan `.env.example`                                                    |
 | `DB_PATH`                      | `./data/bot.db` | File SQLite (`./data/dry-run.db` saat dry-run)                                                                    |
 | `DATA_RETENTION_DAYS`          | `30`            | Data yang lebih tua dari ini dihapus tiap jam                                                                     |
 | `DRY_RUN`                      | `false`         | `true` = cetak ke konsol, tidak kirim ke Telegram                                                                 |
@@ -108,7 +109,7 @@ docker compose up -d --build
 docker compose logs -f bot
 ```
 
-- Container jalan sebagai user non-root, root filesystem read-only, `cap_drop: ALL`, dan **tidak mempublish port apa pun**. Bot hanya membuat koneksi keluar.
+- Container jalan sebagai user non-root, root filesystem read-only, `cap_drop: ALL`. Satu-satunya port adalah `HTTP_PORT` untuk feed pengumuman, dan hanya di `127.0.0.1` host (bagian 11). Tanpa pengumuman, tidak ada yang listen di sana.
 - Data SQLite ada di volume `bot-data` (`/data/bot.db`).
 - Di dalam container, `127.0.0.1` adalah container itu sendiri. Pakai alamat node yang bisa dijangkau dari container (`http://<GETH_HOST>:<PORT>`), jangan `127.0.0.1`.
 - Berhenti: `docker compose stop`. Hindari `docker compose down`: data tetap tersimpan, tetapi network ikut dihapus dan bisa dibuat ulang dengan subnet lain (lihat bagian 9). **Jangan pernah** pakai `-v`, itu menghapus DB.
@@ -307,6 +308,10 @@ src/
   settings/              tujuan & admin (env + SQLite), kode klaim admin
   db/                    SQLite (migrasi, repository)
   maintenance/           retensi data
+  announcements/         pengumuman: validasi, feed bertanda tangan, service, audit
+  discord-bot/           /announce di Discord (gateway discord.js), form dan tombol
+  http/                  GET /v1/announcements, POST /v1/push-tokens, rate limit
+  push/                  Expo Push: client dan dispatcher
 ```
 
 ## 9. Produksi: server248
@@ -402,3 +407,58 @@ printf 'url = "%s?wait=true"\n' "$(grep -m1 '^DISCORD_WEBHOOK_BLOCK_UPDATE=' .en
   ALTER TABLE blocks DROP COLUMN discord_sent;
   PRAGMA user_version = 3;
   ```
+
+## 11. Announcements (Discord admin → signed feed → apps)
+
+Admins write announcements in Discord with `/announce`. The bot stores them in SQLite, serves one signed feed that the desktop, mobile and CLI apps read, and sends an Expo push to mobile. Spec: #22. Feature: #23. The module is off until `ANNOUNCE_SIGNING_KEY` is set (variables in `.env.example`).
+
+### Setup
+
+1. **Signing key.** Generate it on the server and put it only in `.env`:
+   ```bash
+   docker run --rm node:22-slim node -e "console.log('0x'+require('crypto').randomBytes(32).toString('hex'))"
+   ```
+   At start the log prints `"announcement feed served"` with `"signer":"0x…"`. Embed that **address** in every app; clients accept only feeds signed by it. If the key leaks, generate a new one and ship apps with the new address.
+2. **Discord application.** Developer Portal → New Application → Bot → Reset Token → `DISCORD_BOT_TOKEN`. No privileged intents are needed. Invite it with OAuth2 URL Generator, scopes `bot` + `applications.commands`, permissions _View Channel_ and _Send Messages_ (for the audit channel). Set `DISCORD_GUILD_ID` and `DISCORD_AUDIT_CHANNEL_ID`.
+   - There is no role check: everyone in that server is an admin. Commands are registered in, and answered for, that server only.
+3. **HTTP.** Set `HTTP_PORT` (e.g. `8080`) and `HTTP_BEHIND_PROXY=true`. Compose publishes it on `127.0.0.1` only. Proxy it from nginx over HTTPS:
+   ```nginx
+   location /v1/ {
+     proxy_pass http://127.0.0.1:8080;
+     proxy_set_header X-Real-IP $remote_addr;
+   }
+   ```
+   Feed URL for the apps: `https://<your-domain>/v1/announcements`.
+
+### Discord flow
+
+- `/announce new type platforms [dismissible] [min_version] [max_version]` → a form (title, message, start, end, link) → an ephemeral preview with **Publish / Edit / Discard**.
+- Times are typed as `YYYY-MM-DD HH:mm` in **WIB**. A published announcement whose start is in the future is _scheduled_: it enters the feed, and is pushed, at its start.
+- `/announce list` shows drafts, scheduled and live ones; `/announce show id:<id>` reopens one with **Edit / Withdraw** (withdraw asks for confirmation).
+- Edits to a published announcement update the feed right away but are **not** pushed again. Type and targets cannot be edited: withdraw and create a new one. A push that already went out cannot be recalled.
+- Rules: warnings are never dismissible; `link` must be https and start with a prefix in `ANNOUNCE_LINK_ALLOWLIST`; all values are checked again on the server whatever the buttons carry.
+- Every action (draft, edit, publish, discard, withdraw, push result) is posted to the audit channel (no pings) and logged.
+
+### HTTP API
+
+| Method + path           | Response                                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/announcements` | `200 {"payload": "<JSON string>", "signature": "0x…", "signer": "0x…"}`; `503` until the first feed is signed         |
+| `POST /v1/push-tokens`  | Body `{"token": "ExponentPushToken[…]"}` → `204`. `400` bad body, `413` over 1 KiB, `429` over 10 requests/min per IP |
+
+Client checks:
+
+1. `ethers.verifyMessage(payload, signature)` must equal the **embedded** address (ignore `signer`, it is informational).
+2. Then `JSON.parse(payload)` → `{version: 1, issuedAt, items: [...]}`. Items follow spec #22; optional fields are omitted. `startAt`/`endAt` are ISO 8601 with `+07:00`.
+3. The feed holds only items live right now and is re-signed at least hourly, so a client can reject an `issuedAt` older than, say, 24 hours (replay).
+
+### Push
+
+- Sent once per announcement that targets `mobile`, when it goes live, to every registered token, in batches of 100.
+- Tokens Expo answers with `DeviceNotRegistered` are deleted. Expo receipts are not checked yet.
+- If Expo fails, the push is retried every 30 s while the announcement is live. A failure in the middle of a large send can resend the earlier batches.
+- `min_version`/`max_version` are not applied to push (tokens carry no app version); apps still filter the banner.
+
+### Migration
+
+Migration 5 adds the `announcements` and `push_tokens` tables. Back up `bot.db` before deploying (section 9). Announcements that ended more than `DATA_RETENTION_DAYS` ago are deleted by retention; push tokens are only deleted when Expo reports them invalid.

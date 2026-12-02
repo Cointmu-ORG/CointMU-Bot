@@ -46,6 +46,8 @@ export class RetentionJob {
     const deleteIncidents = db.prepare(
       'DELETE FROM incidents WHERE resolved_at IS NOT NULL AND resolved_at < @cutoff',
     );
+    // Any status: ended or withdrawn announcements are no longer in the feed nor editable.
+    const deleteAnnouncements = db.prepare('DELETE FROM announcements WHERE end_at < @cutoff');
     this.purge = db.transaction((cutoff: number, minNumber: number, includeUnsent: boolean) => {
       const params = {
         cutoff,
@@ -59,6 +61,7 @@ export class RetentionJob {
         samples: deleteSamples.run({ cutoff }).changes,
         incidents: deleteIncidents.run({ cutoff }).changes,
         pendingActions: deletePending.run({ cutoff }).changes,
+        announcements: deleteAnnouncements.run({ cutoff }).changes,
       };
     });
   }

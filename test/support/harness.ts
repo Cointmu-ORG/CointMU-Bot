@@ -69,6 +69,7 @@ export function testConfig(overrides: Partial<Config> & Pick<Config, 'dbPath' | 
     commandRepliesPerMinute: 8,
     duplicateWindowMs: 10_000,
     logLevel: 'error',
+    announcements: null,
     ...overrides,
   };
 }
@@ -95,7 +96,7 @@ export class Harness {
     this.discordServer = await startMockDiscord(this.discord);
   }
 
-  createApp(overrides: Partial<Config> = {}): App {
+  createApp(overrides: Partial<Config> = {}, appOverrides: { expoPushUrl?: string } = {}): App {
     if (!this.rpc || !this.telegramServer || !this.discordServer) {
       throw new Error('harness not started');
     }
@@ -110,6 +111,7 @@ export class Harness {
         log: createMemoryLog(this.logs),
         now: () => this.clock,
         telegramBaseUrl: this.telegramServer.url,
+        ...appOverrides,
       },
     );
     this.apps.push(app);

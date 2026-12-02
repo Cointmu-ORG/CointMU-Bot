@@ -118,4 +118,35 @@ export const MIGRATIONS: readonly string[] = [
     CHECK (discord_sent IN (0, 1));
   CREATE INDEX idx_blocks_discord_unsent ON blocks (status, discord_sent, number);
   `,
+  `
+  -- Admin announcements for the signed client feed (spec #22). start_at/end_at are epoch ms.
+  CREATE TABLE announcements (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL CHECK (type IN ('info', 'update', 'maintenance', 'warning')),
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    -- Comma-separated subset of desktop,mobile,cli
+    platforms TEXT NOT NULL,
+    min_version TEXT,
+    max_version TEXT,
+    start_at INTEGER NOT NULL,
+    end_at INTEGER NOT NULL CHECK (end_at > start_at),
+    link TEXT,
+    is_dismissible INTEGER NOT NULL CHECK (is_dismissible IN (0, 1)),
+    status TEXT NOT NULL CHECK (status IN ('draft', 'published', 'withdrawn')),
+    -- Discord user id of the admin who created it
+    created_by TEXT NOT NULL,
+    pushed_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_announcements_status_end ON announcements (status, end_at);
+
+  -- Expo push tokens registered by the mobile app; removed when Expo reports them invalid.
+  CREATE TABLE push_tokens (
+    token TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];

@@ -1,3 +1,4 @@
+import { FEED_TICK_INTERVAL_MS } from './announcements/publisher.js';
 import { NODE_PROBE_INTERVAL_MS } from './collector/node-probe.js';
 import type { Config } from './config.js';
 import { HEARTBEAT_INTERVAL_MS } from './health/heartbeat.js';
@@ -34,6 +35,13 @@ function startEarlyLoops(c: Components): Loop[] {
   if (commands) {
     loops.push(startLoop('commands', COMMAND_POLL_GAP_MS, () => commands.tick(), log));
   }
+  if (c.announcements) {
+    const { publisher, dispatcher } = c.announcements;
+    loops.push(
+      startLoop('announcement-feed', FEED_TICK_INTERVAL_MS, () => publisher.tick(), log),
+      startLoop('announcement-push', FEED_TICK_INTERVAL_MS, () => dispatcher.tick(), log),
+    );
+  }
   return loops;
 }
 
@@ -66,6 +74,8 @@ export function createApp(config: Config, overrides: AppOverrides = {}): App {
       if (components.commands) components.claim.issueIfNeeded();
       // Failures are logged inside; the "/" menu is cosmetic and must not delay startup.
       void components.commandsSync?.syncIfChanged();
+      // Announcements do not need the node: serve the feed even while it is down.
+      await components.announcements?.start();
       loops.push(...startEarlyLoops(components));
       await waitForExpectedChain(components.chain, {
         expectedChainId: config.expectedChainId,
@@ -78,6 +88,7 @@ export function createApp(config: Config, overrides: AppOverrides = {}): App {
     async stop() {
       components.commands?.stop();
       await Promise.all(loops.map((loop) => loop.stop()));
+      await components.announcements?.stop();
       components.telegram.close();
       components.chain.close();
       components.db.close();

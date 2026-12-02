@@ -1,5 +1,12 @@
 import { z } from 'zod';
+import {
+  announcementEnvShape,
+  resolveAnnouncements,
+  type AnnouncementsConfig,
+} from './config-announcements.js';
 import { LOG_LEVELS, type LogLevel } from './logger.js';
+
+export type { AnnouncementsConfig } from './config-announcements.js';
 
 const DEFAULT_DB_PATH = './data/bot.db';
 const DEFAULT_DRY_RUN_DB_PATH = './data/dry-run.db';
@@ -65,6 +72,7 @@ const envSchema = z.object({
   COMMAND_REPLIES_PER_MINUTE: int(8, 1),
   DUPLICATE_WINDOW_SECONDS: decimal(10),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  ...announcementEnvShape,
 });
 
 export interface Config {
@@ -109,6 +117,8 @@ export interface Config {
   /** The same /status, /last or /top view is not resent to a chat within this window. */
   readonly duplicateWindowMs: number;
   readonly logLevel: LogLevel;
+  /** Null when announcements are off (ANNOUNCE_SIGNING_KEY unset). */
+  readonly announcements: AnnouncementsConfig | null;
 }
 
 export class ConfigError extends Error {
@@ -150,6 +160,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new ConfigError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`));
   }
   const e = parsed.data;
+  const announcements = resolveAnnouncements(e, e.DRY_RUN);
+  if (announcements.issues.length > 0) throw new ConfigError(announcements.issues);
   return {
     rpcUrl: e.RPC_URL,
     rpcTimeoutMs: e.RPC_TIMEOUT_MS,
@@ -177,5 +189,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     commandRepliesPerMinute: e.COMMAND_REPLIES_PER_MINUTE,
     duplicateWindowMs: e.DUPLICATE_WINDOW_SECONDS * MS_PER_SECOND,
     logLevel: e.LOG_LEVEL,
+    announcements: announcements.config,
   };
 }
