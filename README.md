@@ -111,6 +111,7 @@ docker compose logs -f bot
 
 - Container jalan sebagai user non-root, root filesystem read-only, `cap_drop: ALL`. Satu-satunya port adalah `HTTP_PORT` untuk feed pengumuman, dan hanya di `127.0.0.1` host (bagian 11). Tanpa pengumuman, tidak ada yang listen di sana.
 - Data SQLite ada di volume `bot-data` (`/data/bot.db`).
+- Log ditulis ke journald host (`journalctl -t cointmu-telegram-bot`), jadi host harus Linux dengan systemd. `docker compose logs` tetap bisa dipakai. Di server produksi, Alloy mengirim log ini ke Loki (bagian 9).
 - Di dalam container, `127.0.0.1` adalah container itu sendiri. Pakai alamat node yang bisa dijangkau dari container (`http://<GETH_HOST>:<PORT>`), jangan `127.0.0.1`.
 - Berhenti: `docker compose stop`. Hindari `docker compose down`: data tetap tersimpan, tetapi network ikut dihapus dan bisa dibuat ulang dengan subnet lain (lihat bagian 9). **Jangan pernah** pakai `-v`, itu menghapus DB.
 
