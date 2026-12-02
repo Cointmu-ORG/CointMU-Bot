@@ -1,0 +1,8 @@
+# Only with the announcements module on (README §11). Load it next to docker-compose.yml with
+#   COMPOSE_FILE=docker-compose.yml:compose.announcements.yml
+# in .env. It publishes the feed + push token API on the host's loopback only: nginx on the host
+# terminates HTTPS and proxies to it. Without this file nothing listens on the host for the bot.
+services:
+  bot:
+    ports:
+      - '127.0.0.1:${HTTP_PORT:?HTTP_PORT must be set in .env}:${HTTP_PORT}'
