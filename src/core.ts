@@ -34,6 +34,7 @@ export interface AppOverrides {
   readonly transport?: RpcTransport;
   readonly telegramBaseUrl?: string;
   readonly dryRunPrint?: (text: string) => void;
+  readonly expoPushUrl?: string;
 }
 
 /** Shared infrastructure every component is built from. */

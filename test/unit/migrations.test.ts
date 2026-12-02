@@ -25,7 +25,7 @@ describe('migration 4 (discord_sent)', () => {
 
     const db = openDatabase(path);
 
-    expect(db.pragma('user_version', { simple: true })).toBe(DISCORD_MIGRATION_VERSION);
+    expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
     expect(db.prepare('SELECT sent, discord_sent FROM blocks').get()).toEqual({
       sent: 0,
       discord_sent: 1,

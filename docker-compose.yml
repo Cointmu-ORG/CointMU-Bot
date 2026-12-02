@@ -11,7 +11,10 @@ services:
       DB_PATH: /data/bot.db
     volumes:
       - bot-data:/data
-    # No ports: the bot only makes outbound calls (node RPC, Telegram, heartbeat).
+    # Announcement feed + push token API (README §11), on the host's loopback only: nginx on the
+    # host terminates HTTPS and proxies to it. Nothing listens there unless announcements are on.
+    ports:
+      - '127.0.0.1:${HTTP_PORT:-8080}:${HTTP_PORT:-8080}'
     restart: unless-stopped
     stop_grace_period: 40s
     read_only: true
