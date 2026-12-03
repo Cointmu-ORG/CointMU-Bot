@@ -2,7 +2,7 @@
   "name": "cointmu-telegram-bot",
   "version": "0.1.0",
   "private": true,
-  "description": "CointMU Mining Feed: Telegram bot announcing mined blocks and node health alerts",
+  "description": "CointMU Mining Feed: Discord bot posting final mined blocks, plus the announcements feed",
   "type": "module",
   "engines": {
     "node": ">=22"

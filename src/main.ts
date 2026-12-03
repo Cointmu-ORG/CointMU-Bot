@@ -16,7 +16,6 @@ async function main(): Promise<void> {
     process.exitCode = EXIT_FAILURE;
     return;
   }
-  registerSecret(config.botToken);
   registerSecret(config.heartbeatUrl);
   registerSecret(config.discordWebhookUrl);
   registerSecret(config.announcements?.signingKey ?? null);
@@ -55,9 +54,7 @@ async function main(): Promise<void> {
   log.info('starting CointMU Mining Feed', {
     dryRun: config.isDryRun,
     dbPath: config.dbPath,
-    commands: config.botToken !== null,
     heartbeat: config.heartbeatUrl !== null,
-    discord: config.isDryRun || config.discordWebhookUrl !== null,
     announcements: config.announcements !== null,
   });
   try {

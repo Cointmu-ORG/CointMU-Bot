@@ -11,21 +11,15 @@ export interface RetentionDeps {
   readonly retentionMs: number;
   /** Newest canonical blocks always kept (hashrate window, reorg resolution). */
   readonly keepRecentBlocks: number;
-  /**
-   * False while no announcement chat is set. Unsent blocks then age out normally; otherwise
-   * they are kept until announced.
-   */
-  readonly isAnnouncing: () => boolean;
-  /** While true, canonical blocks not yet on Discord are kept until posted. */
-  readonly isDiscordEnabled: boolean;
   readonly log: Logger;
   readonly now: () => number;
 }
 
 /**
- * Deletes data older than DATA_RETENTION_DAYS: announced/orphaned blocks, settled messages no
- * block points to, RPC samples and resolved incidents. The wallets table is kept so the
- * first-block badge stays accurate.
+ * Deletes data older than DATA_RETENTION_DAYS: orphaned blocks and blocks already on Discord,
+ * RPC samples and ended announcements. Canonical blocks not yet on Discord are kept until
+ * posted. The wallets table is kept so the first-block badge stays accurate. The Telegram-era
+ * tables (messages, admins, pending_actions, incidents, kv) are no longer read or written.
  */
 export class RetentionJob {
   private readonly purge;
@@ -34,36 +28,16 @@ export class RetentionJob {
     const { db } = deps;
     const deleteBlocks = db.prepare(
       `DELETE FROM blocks WHERE first_seen_at < @cutoff AND number < @minNumber
-         AND (status = '${BlockStatus.ORPHANED}'
-           OR ((sent = 1 OR @includeUnsent = 1) AND (discord_sent = 1 OR @includeDiscordUnsent = 1)))`,
-    );
-    const deleteMessages = db.prepare(
-      `DELETE FROM messages WHERE is_settled = 1 AND updated_at < @cutoff
-         AND id NOT IN (SELECT message_ref FROM blocks WHERE message_ref IS NOT NULL)`,
+         AND (status = '${BlockStatus.ORPHANED}' OR discord_sent = 1)`,
     );
     const deleteSamples = db.prepare('DELETE FROM rpc_samples WHERE minute_start < @cutoff');
-    const deletePending = db.prepare('DELETE FROM pending_actions WHERE expires_at < @cutoff');
-    const deleteIncidents = db.prepare(
-      'DELETE FROM incidents WHERE resolved_at IS NOT NULL AND resolved_at < @cutoff',
-    );
     // Any status: ended or withdrawn announcements are no longer in the feed nor editable.
     const deleteAnnouncements = db.prepare('DELETE FROM announcements WHERE end_at < @cutoff');
-    this.purge = db.transaction((cutoff: number, minNumber: number, includeUnsent: boolean) => {
-      const params = {
-        cutoff,
-        minNumber,
-        includeUnsent: includeUnsent ? 1 : 0,
-        includeDiscordUnsent: deps.isDiscordEnabled ? 0 : 1,
-      };
-      return {
-        blocks: deleteBlocks.run(params).changes,
-        messages: deleteMessages.run({ cutoff }).changes,
-        samples: deleteSamples.run({ cutoff }).changes,
-        incidents: deleteIncidents.run({ cutoff }).changes,
-        pendingActions: deletePending.run({ cutoff }).changes,
-        announcements: deleteAnnouncements.run({ cutoff }).changes,
-      };
-    });
+    this.purge = db.transaction((cutoff: number, minNumber: number) => ({
+      blocks: deleteBlocks.run({ cutoff, minNumber }).changes,
+      samples: deleteSamples.run({ cutoff }).changes,
+      announcements: deleteAnnouncements.run({ cutoff }).changes,
+    }));
   }
 
   tick(): Promise<void> {
@@ -72,7 +46,6 @@ export class RetentionJob {
     const deleted = this.purge(
       this.deps.now() - this.deps.retentionMs,
       tip.number - this.deps.keepRecentBlocks,
-      !this.deps.isAnnouncing(),
     );
     const total = Object.values(deleted).reduce((sum, count) => sum + count, 0);
     if (total > 0) this.deps.log.info('retention cleanup', deleted);

@@ -1,31 +1,6 @@
-const HTML_ESCAPES: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-};
 const HASHRATE_UNITS = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s', 'PH/s'] as const;
 const UNIT_STEP = 1000;
 const DECIMALS = 2;
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-const SECONDS_PER_HOUR = 3600;
-const SECONDS_PER_DAY = 86_400;
-const DURATION_UNITS: readonly (readonly [number, string])[] = [
-  [SECONDS_PER_DAY, 'hari'],
-  [SECONDS_PER_HOUR, 'jam'],
-  [SECONDS_PER_MINUTE, 'menit'],
-];
-
-/** Escapes text for Telegram's HTML parse mode. */
-export function escapeHtml(text: string): string {
-  return text.replace(/[&<>"]/g, (char) => HTML_ESCAPES[char] ?? char);
-}
-
-/** Escaped value wrapped in <code>. */
-export function code(value: string | number): string {
-  return `<code>${escapeHtml(String(value))}</code>`;
-}
 
 /** Integer with Indonesian thousand separators: 1169998 -> "1.169.998". */
 export function formatThousands(value: bigint | number): string {
@@ -51,17 +26,4 @@ export function formatHashrate(hashesPerSecond: number): string {
   }
   const decimals = unitIndex === 0 ? 0 : DECIMALS;
   return `${formatDecimal(value, decimals)} ${HASHRATE_UNITS[unitIndex]}`;
-}
-
-/** Human duration in Indonesian, two most significant parts: "1 jam 5 menit", "42 detik". */
-export function formatDuration(ms: number): string {
-  let seconds = Math.max(0, Math.round(ms / MS_PER_SECOND));
-  const parts: string[] = [];
-  for (const [size, label] of DURATION_UNITS) {
-    const amount = Math.floor(seconds / size);
-    if (amount > 0) parts.push(`${amount} ${label}`);
-    seconds -= amount * size;
-  }
-  if (seconds > 0 || parts.length === 0) parts.push(`${seconds} detik`);
-  return parts.slice(0, 2).join(' ');
 }

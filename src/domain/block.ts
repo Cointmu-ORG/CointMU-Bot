@@ -23,8 +23,6 @@ export interface StoredBlock extends ChainBlock {
   /** Epoch ms when the bot first stored this block. */
   readonly firstSeenAt: number;
   readonly status: BlockStatus;
-  readonly isSent: boolean;
-  readonly messageRef: number | null;
   /** Consecutive canonical blocks by the same miner, ending at this block. */
   readonly streak: number;
   /** Seconds since the parent block, null when the parent is unknown. */

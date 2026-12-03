@@ -29,8 +29,6 @@ export class MockChain {
   readonly blocks: MockBlock[] = [];
   readonly calls: string[] = [];
   isDown = false;
-  peers = 1;
-  isSyncing = false;
   chainId = 1912;
   private fork = 0;
 
@@ -75,10 +73,6 @@ export class MockChain {
         return { result: hex(this.chainId) };
       case 'eth_blockNumber':
         return { result: hex(this.head) };
-      case 'net_peerCount':
-        return { result: hex(this.peers) };
-      case 'eth_syncing':
-        return { result: this.isSyncing ? { currentBlock: hex(this.head) } : false };
       case 'eth_getBlockByNumber': {
         const block = this.blocks[Number(BigInt(String(params[0])))];
         return { result: block ? toRpcBlock(block) : null };

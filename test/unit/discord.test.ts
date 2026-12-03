@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { DryRunDiscord } from '../../src/discord/dry-run.js';
 import { HttpDiscordWebhook } from '../../src/discord/http-client.js';
 import { DiscordApiError } from '../../src/discord/types.js';
-import { renderCard } from '../../src/render/card.js';
 import {
   DISCORD_MAX_EMBED_CHARS,
   embedLength,
@@ -39,7 +38,7 @@ const block = (overrides: Partial<DiscordBlock> = {}): DiscordBlock => ({
 });
 
 describe('renderBlockEmbed', () => {
-  it('carries the Telegram card data with full hashes and Final status', () => {
+  it('carries the block data with full hashes and Final status', () => {
     const embed = renderBlockEmbed(block(), SETTINGS);
 
     expect(embed.title).toBe('🪙 Mining Reward — Block #234075');
@@ -58,22 +57,19 @@ describe('renderBlockEmbed', () => {
     });
   });
 
-  it('shows the same badges as the Telegram card', () => {
+  it('shows the badges in the description', () => {
     const fast = block({ isFirstForWallet: true, blockTimeS: 1 });
 
     const embed = renderBlockEmbed(fast, SETTINGS);
 
     expect(embed.description).toBe('🎉 Block pertama! · 🚀 Block time: `1 detik`');
-    expect(renderCard(fast, { kind: 'final' }, SETTINGS)).toContain(
-      '🚀 Block time: <code>1 detik</code>',
-    );
   });
 
   it('summarises a skipped backlog', () => {
     const embed = renderSkippedEmbed({ count: 1234, from: 10, to: 1243 });
 
     expect(embed.description).toBe(
-      '1.234 block (#10–#1243) tidak diposting satu per satu. Detailnya ada di Telegram.',
+      '1.234 block (#10–#1243) tidak diposting satu per satu karena bot tertinggal.',
     );
   });
 });

@@ -3,21 +3,20 @@ import { ConfigError, loadConfig } from '../../src/config.js';
 import { createLogger, redactSecrets, registerSecret } from '../../src/logger.js';
 
 const RPC_URL = 'http://127.0.0.1:8545';
+const WEBHOOK = 'https://discord.com/api/webhooks/123456789/AbC_def-123';
 
 describe('loadConfig', () => {
-  it('applies the documented defaults in dry-run without Telegram settings', () => {
+  it('applies the documented defaults in dry-run without a webhook', () => {
     const config = loadConfig({ RPC_URL, DRY_RUN: 'true' });
 
     expect(config).toMatchObject({
       rpcUrl: RPC_URL,
-      botToken: null,
+      discordWebhookUrl: null,
       pollIntervalMs: 1000,
       sendIntervalMs: 10_000,
-      minSendGapMs: 3000,
       confirmations: 6,
       hashrateWindow: 20,
       startBackfill: 50,
-      minPeers: 1,
       stallMs: 300_000,
       rpcFailThreshold: 10,
       dbPath: './data/dry-run.db',
@@ -25,20 +24,33 @@ describe('loadConfig', () => {
     });
   });
 
-  it('requires BOT_TOKEN outside dry-run', () => {
-    expect(() => loadConfig({ RPC_URL })).toThrow(ConfigError);
+  it('requires DISCORD_WEBHOOK_BLOCK_UPDATE outside dry-run', () => {
+    expect(() => loadConfig({ RPC_URL })).toThrow(
+      'DISCORD_WEBHOOK_BLOCK_UPDATE: required unless DRY_RUN=true',
+    );
   });
 
-  it('runs with only BOT_TOKEN: chats and admins come from chat settings', () => {
-    const config = loadConfig({ RPC_URL, BOT_TOKEN: '123456:abc-DEF' });
+  it('runs with only RPC_URL and the webhook', () => {
+    const config = loadConfig({ RPC_URL, DISCORD_WEBHOOK_BLOCK_UPDATE: WEBHOOK });
 
     expect(config).toMatchObject({
-      chatId: null,
-      alertChatId: null,
-      allowedUserIds: [],
-      commandCooldownMs: 5000,
+      discordWebhookUrl: WEBHOOK,
       dbPath: './data/bot.db',
+      isDryRun: false,
     });
+  });
+
+  it('ignores the Telegram settings of older .env files', () => {
+    const config = loadConfig({
+      RPC_URL,
+      DISCORD_WEBHOOK_BLOCK_UPDATE: WEBHOOK,
+      BOT_TOKEN: '123456:abc-DEF',
+      CHAT_ID: '-1001',
+      ALLOWED_USER_IDS: '42',
+    });
+
+    expect(config).not.toHaveProperty('botToken');
+    expect(config).not.toHaveProperty('chatId');
   });
 
   it('treats empty values as unset and STALL_MINUTES=0 as disabled', () => {
@@ -55,11 +67,15 @@ describe('loadConfig', () => {
 
   it('rejects malformed values without echoing them', () => {
     try {
-      loadConfig({ RPC_URL, BOT_TOKEN: 'not-a-token-secret', CHAT_ID: '1', ALERT_CHAT_ID: '2' });
+      loadConfig({
+        RPC_URL,
+        DISCORD_WEBHOOK_BLOCK_UPDATE: WEBHOOK,
+        HEARTBEAT_URL: 'not-a-url-secret',
+      });
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(ConfigError);
-      expect(String(error)).not.toContain('not-a-token-secret');
+      expect(String(error)).not.toContain('not-a-url-secret');
     }
   });
 
@@ -68,7 +84,7 @@ describe('loadConfig', () => {
     ['empty', { RPC_URL: '  ' }],
   ])('requires RPC_URL (%s) without echoing other values', (_label, rpc) => {
     try {
-      loadConfig({ ...rpc, BOT_TOKEN: '123456:secret-token' });
+      loadConfig({ ...rpc, DISCORD_WEBHOOK_BLOCK_UPDATE: `${WEBHOOK}secret-token` });
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(ConfigError);
@@ -80,13 +96,12 @@ describe('loadConfig', () => {
   });
 
   describe('DISCORD_WEBHOOK_BLOCK_UPDATE', () => {
-    const base = { RPC_URL, BOT_TOKEN: '123456:abc-DEF' };
+    const base = { RPC_URL };
 
-    it('is off when empty or unset', () => {
-      expect(loadConfig(base).discordWebhookUrl).toBeNull();
-      expect(
-        loadConfig({ ...base, DISCORD_WEBHOOK_BLOCK_UPDATE: '' }).discordWebhookUrl,
-      ).toBeNull();
+    it('treats an empty value as unset', () => {
+      expect(() => loadConfig({ ...base, DISCORD_WEBHOOK_BLOCK_UPDATE: '' })).toThrow(
+        'DISCORD_WEBHOOK_BLOCK_UPDATE: required unless DRY_RUN=true',
+      );
     });
 
     it.each([
@@ -118,12 +133,6 @@ describe('loadConfig', () => {
       }
     });
   });
-
-  it('parses id lists', () => {
-    const config = loadConfig({ RPC_URL, DRY_RUN: '1', ALLOWED_USER_IDS: '1, 2,3' });
-
-    expect(config.allowedUserIds).toEqual(['1', '2', '3']);
-  });
 });
 
 describe('logger', () => {
@@ -132,7 +141,7 @@ describe('logger', () => {
     registerSecret('123:SECRET');
     const log = createLogger('debug', (line) => lines.push(line));
 
-    log.error('request to https://api.telegram.org/bot123:SECRET/sendMessage failed');
+    log.error('request to https://discord.com/api/webhooks/1/123:SECRET failed');
 
     expect(lines.join('')).not.toContain('123:SECRET');
     expect(redactSecrets('x 123:SECRET y')).toBe('x [REDACTED] y');

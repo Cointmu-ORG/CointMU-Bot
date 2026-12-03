@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from '../../src/config.js';
 
-const base = { RPC_URL: 'http://127.0.0.1:8545', BOT_TOKEN: '123456:abc-DEF' };
+const base = {
+  RPC_URL: 'http://127.0.0.1:8545',
+  DISCORD_WEBHOOK_BLOCK_UPDATE: 'https://discord.com/api/webhooks/1/token',
+};
 const SIGNING_KEY = `0x${'ab'.repeat(32)}`;
 /** Fake 18-digit snowflakes, built at runtime so secret scanners don't mistake them for ids. */
 const GUILD_ID = '1'.repeat(18);

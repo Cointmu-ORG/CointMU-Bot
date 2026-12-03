@@ -132,8 +132,6 @@ describe('AnnouncementService + FeedPublisher', () => {
         blocks,
         retentionMs,
         keepRecentBlocks: 1,
-        isAnnouncing: () => true,
-        isDiscordEnabled: false,
         log: silentLog,
         now: () => now,
       });

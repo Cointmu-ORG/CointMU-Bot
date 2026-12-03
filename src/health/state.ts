@@ -1,5 +1,5 @@
 import { describeError } from '../logger.js';
-import type { NodeStatus, SamplesRepo } from '../db/samples-repo.js';
+import type { SamplesRepo } from '../db/samples-repo.js';
 
 export interface HealthSnapshot {
   readonly consecutiveFailures: number;
@@ -8,11 +8,9 @@ export interface HealthSnapshot {
   /** Epoch ms of the last head change (or process start). Drives stall detection. */
   readonly lastHeadChangeAt: number;
   readonly lastPollOkAt: number | null;
-  readonly peers: number | null;
-  readonly isSyncing: boolean | null;
 }
 
-/** In-memory view of node health fed by the collector and node probe; also persists samples. */
+/** In-memory view of node health fed by the collector; also persists samples. */
 export class HealthState {
   private current: HealthSnapshot;
 
@@ -26,8 +24,6 @@ export class HealthState {
       lastHead: null,
       lastHeadChangeAt: startedAt,
       lastPollOkAt: null,
-      peers: null,
-      isSyncing: null,
     };
   }
 
@@ -54,10 +50,5 @@ export class HealthState {
     this.current = { ...this.current, consecutiveFailures, lastError: message };
     this.samples.recordPoll({ ok: false, error: message }, now);
     return consecutiveFailures;
-  }
-
-  recordNodeStatus(status: NodeStatus, now: number): void {
-    this.current = { ...this.current, peers: status.peers, isSyncing: status.isSyncing };
-    this.samples.recordNodeStatus(status, now);
   }
 }

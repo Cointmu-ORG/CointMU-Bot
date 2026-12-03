@@ -11,11 +11,6 @@ import { findForkPoint, type ForkResolution } from './reorg.js';
 /** Log every Nth consecutive poll failure at warn level; the rest go to debug. */
 const FAILURE_LOG_EVERY = 60;
 
-export interface DeepReorgInfo {
-  readonly forkNumber: number;
-  readonly orphaned: number;
-}
-
 export interface CollectorDeps {
   readonly chain: ChainReader;
   readonly blocks: BlocksRepo;
@@ -24,7 +19,6 @@ export interface CollectorDeps {
   readonly startBackfill: number;
   readonly log: Logger;
   readonly now: () => number;
-  readonly onDeepReorg: (info: DeepReorgInfo) => void;
 }
 
 /** Polls the head and keeps the stored canonical chain in sync with the node. */
@@ -96,7 +90,8 @@ export class Collector {
       forkNumber: fork.forkNumber,
       orphaned,
       newTip: fork.replacement.at(-1)?.number ?? fork.forkNumber,
+      // No common ancestor within MAX_REORG_DEPTH blocks: the real fork may lie deeper.
+      isDeep: fork.isDeep,
     });
-    if (fork.isDeep) this.deps.onDeepReorg({ forkNumber: fork.forkNumber, orphaned });
   }
 }
