@@ -1,8 +1,21 @@
 # Only with the announcements module on (README §10). Load it next to docker-compose.yml with
 #   COMPOSE_FILE=docker-compose.yml:compose.announcements.yml
-# in .env. It publishes the feed + push token API on the host's loopback only: nginx on the host
-# terminates HTTPS and proxies to it. Without this file nothing listens on the host for the bot.
+# in .env. The CointMU-Telemetry proxy on the same host terminates HTTPS and reaches the bot as
+# "cointmu-bot" on the cointmu-bot-feed network. The telemetry stack creates that network, so deploy
+# it first: without it `docker compose up` stops because the external network is missing.
+# The port on the host's loopback is only for curl on the server. Without this file nothing
+# listens for the bot.
 services:
   bot:
     ports:
       - '127.0.0.1:${HTTP_PORT:?HTTP_PORT must be set in .env}:${HTTP_PORT}'
+    networks:
+      # Listing networks replaces the default one; the bot still needs it for the RPC node and
+      # Discord (cointmu-bot-feed is internal, no route out).
+      default: {}
+      bot-feed:
+        aliases: [cointmu-bot]
+networks:
+  bot-feed:
+    name: cointmu-bot-feed
+    external: true

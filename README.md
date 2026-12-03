@@ -184,9 +184,9 @@ Bot produksi jalan di **server104**, VM telemetry yang juga menjalankan stack Co
 | Project   | `cointmu-telegram-bot` (dikunci dengan `name:` di `docker-compose.yml`)                        |
 | Container | `cointmu-telegram-bot-bot-1`                                                                   |
 | Volume DB | `cointmu-telegram-bot_bot-data` (`/data/bot.db` di container)                                  |
-| Network   | `cointmu-telegram-bot_default` (subnet bebas, tidak ada yang bergantung padanya)               |
+| Network   | `cointmu-telegram-bot_default`, dan `cointmu-bot-feed` (eksternal) saat pengumuman nyala       |
 | RPC       | langsung ke RPC HTTP satu node (port 8585), tanpa proxy; alamatnya hanya ada di `.env`         |
-| Port host | tidak ada (modul pengumuman mati, `compose.announcements.yml` tidak dimuat)                    |
+| Port host | tanpa pengumuman tidak ada; dengan pengumuman `127.0.0.1:HTTP_PORT` (hanya untuk curl)         |
 | Log       | journald host → Alloy scope `bot` (CointMU-Telemetry) → Loki, `{job="cointmu-bot"}` di Grafana |
 
 - `.env` hanya ada di server (mode `600`), tidak pernah di git. Isinya `RPC_URL` dan `DISCORD_WEBHOOK_BLOCK_UPDATE` (bagian 1 dan 2); modul pengumuman dan `HEARTBEAT_URL` kosong.
@@ -280,14 +280,10 @@ Admins write announcements in Discord with `/announce`. The bot stores them in S
    At start the log prints `"announcement feed served"` with `"signer":"0x…"`. Embed that **address** in every app; clients accept only feeds signed by it. If the key leaks, generate a new one and ship apps with the new address.
 2. **Discord application.** Developer Portal → New Application → Bot → Reset Token → `DISCORD_BOT_TOKEN`. No privileged intents are needed. Invite it with OAuth2 URL Generator, scopes `bot` + `applications.commands`, permissions _View Channel_ and _Send Messages_ (for the audit channel). Set `DISCORD_GUILD_ID` and `DISCORD_AUDIT_CHANNEL_ID`.
    - There is no role check: everyone in that server is an admin. Commands are registered in, and answered for, that server only.
-3. **HTTP.** Set `HTTP_PORT` (e.g. `8080`), `HTTP_BEHIND_PROXY=true` and `COMPOSE_FILE=docker-compose.yml:compose.announcements.yml`, then `docker compose up -d`. Only `compose.announcements.yml` publishes the port, on `127.0.0.1` only; without it nothing listens on the host. Proxy it from nginx over HTTPS:
-   ```nginx
-   location /v1/ {
-     proxy_pass http://127.0.0.1:8080;
-     proxy_set_header X-Real-IP $remote_addr;
-   }
-   ```
-   Feed URL for the apps: `https://<your-domain>/v1/announcements`.
+3. **HTTP.** Set `HTTP_PORT=8080`, `HTTP_BEHIND_PROXY=true` and `COMPOSE_FILE=docker-compose.yml:compose.announcements.yml`, then `docker compose up -d`. `compose.announcements.yml` puts the bot on the `cointmu-bot-feed` network as `cointmu-bot`, and publishes the port on the host's `127.0.0.1` for `curl` only.
+   - HTTPS is the CointMU-Telemetry proxy on the same host (`nginx/default.conf`, `location ~ ^/v1/(announcements|push-tokens)$`). It owns `cointmu-bot-feed` and proxies to `cointmu-bot:8080`, so `HTTP_PORT` must stay `8080`. Deploy the telemetry side first: without the network, `docker compose up` stops.
+   - The proxy sets `X-Real-IP` to the client address; with `HTTP_BEHIND_PROXY=true` the bot rate-limits token registration by it. Without it every client would share the proxy's address.
+   - Feed URL for the apps: `https://10.64.24.104/v1/announcements`, push tokens `https://10.64.24.104/v1/push-tokens`. The proxy's certificate is self-signed (SAN `IP:10.64.24.104`), so each app trusts exactly that certificate or pins its key (the telemetry pin). Off campus and ZeroTier the fetch fails, and the apps show no banner.
 
 ### Discord flow
 
