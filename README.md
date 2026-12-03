@@ -109,8 +109,9 @@ docker compose up -d --build
 docker compose logs -f bot
 ```
 
-- Container jalan sebagai user non-root, root filesystem read-only, `cap_drop: ALL`. Satu-satunya port adalah `HTTP_PORT` untuk feed pengumuman, dan hanya di `127.0.0.1` host (bagian 11). Tanpa pengumuman, tidak ada yang listen di sana.
+- Container jalan sebagai user non-root, root filesystem read-only, `cap_drop: ALL`. Secara default tidak ada port yang dipublikasikan. `HTTP_PORT` untuk feed pengumuman hanya dipublikasikan di `127.0.0.1` host lewat `compose.announcements.yml` (bagian 11).
 - Data SQLite ada di volume `bot-data` (`/data/bot.db`).
+- Log ditulis ke journald host (`journalctl -t cointmu-telegram-bot`), jadi host harus Linux dengan systemd. `docker compose logs` tetap bisa dipakai. Di server produksi, Alloy mengirim log ini ke Loki (bagian 9).
 - Di dalam container, `127.0.0.1` adalah container itu sendiri. Pakai alamat node yang bisa dijangkau dari container (`http://<GETH_HOST>:<PORT>`), jangan `127.0.0.1`.
 - Berhenti: `docker compose stop`. `docker compose down` juga aman: data tetap tersimpan di volume. **Jangan pernah** pakai `-v`, itu menghapus DB.
 
@@ -439,7 +440,7 @@ Admins write announcements in Discord with `/announce`. The bot stores them in S
    At start the log prints `"announcement feed served"` with `"signer":"0x…"`. Embed that **address** in every app; clients accept only feeds signed by it. If the key leaks, generate a new one and ship apps with the new address.
 2. **Discord application.** Developer Portal → New Application → Bot → Reset Token → `DISCORD_BOT_TOKEN`. No privileged intents are needed. Invite it with OAuth2 URL Generator, scopes `bot` + `applications.commands`, permissions _View Channel_ and _Send Messages_ (for the audit channel). Set `DISCORD_GUILD_ID` and `DISCORD_AUDIT_CHANNEL_ID`.
    - There is no role check: everyone in that server is an admin. Commands are registered in, and answered for, that server only.
-3. **HTTP.** Set `HTTP_PORT` (e.g. `8080`) and `HTTP_BEHIND_PROXY=true`. Compose publishes it on `127.0.0.1` only. Proxy it from nginx over HTTPS:
+3. **HTTP.** Set `HTTP_PORT` (e.g. `8080`), `HTTP_BEHIND_PROXY=true` and `COMPOSE_FILE=docker-compose.yml:compose.announcements.yml`, then `docker compose up -d`. Only `compose.announcements.yml` publishes the port, on `127.0.0.1` only; without it nothing listens on the host. Proxy it from nginx over HTTPS:
    ```nginx
    location /v1/ {
      proxy_pass http://127.0.0.1:8080;

@@ -11,10 +11,7 @@ services:
       DB_PATH: /data/bot.db
     volumes:
       - bot-data:/data
-    # Announcement feed + push token API (README §11), on the host's loopback only: nginx on the
-    # host terminates HTTPS and proxies to it. Nothing listens there unless announcements are on.
-    ports:
-      - '127.0.0.1:${HTTP_PORT:-8080}:${HTTP_PORT:-8080}'
+    # No ports: the announcements HTTP port is published only by compose.announcements.yml.
     restart: unless-stopped
     stop_grace_period: 40s
     read_only: true
@@ -33,11 +30,13 @@ services:
       timeout: 10s
       start_period: 90s
       retries: 3
+    # journald, so the host's Alloy (CointMU-Telemetry scope "bot") can ship the logs to Loki
+    # without access to the Docker socket. `docker compose logs` still works; the host's
+    # journald limits decide how long lines are kept.
     logging:
-      driver: json-file
+      driver: journald
       options:
-        max-size: 10m
-        max-file: '3'
+        tag: cointmu-telegram-bot
 
 volumes:
   bot-data:
