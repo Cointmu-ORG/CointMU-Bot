@@ -113,7 +113,7 @@ docker compose logs -f bot
 - Data SQLite ada di volume `bot-data` (`/data/bot.db`).
 - Log ditulis ke journald host (`journalctl -t cointmu-telegram-bot`), jadi host harus Linux dengan systemd. `docker compose logs` tetap bisa dipakai. Di server produksi, Alloy mengirim log ini ke Loki (bagian 9).
 - Di dalam container, `127.0.0.1` adalah container itu sendiri. Pakai alamat node yang bisa dijangkau dari container (`http://<GETH_HOST>:<PORT>`), jangan `127.0.0.1`.
-- Berhenti: `docker compose stop`. Hindari `docker compose down`: data tetap tersimpan, tetapi network ikut dihapus dan bisa dibuat ulang dengan subnet lain (lihat bagian 9). **Jangan pernah** pakai `-v`, itu menghapus DB.
+- Berhenti: `docker compose stop`. `docker compose down` juga aman: data tetap tersimpan di volume. **Jangan pernah** pakai `-v`, itu menghapus DB.
 
 ### Tanpa Docker
 
@@ -266,7 +266,7 @@ Siapkan grup kecil berisi **kamu (admin)**, **satu akun kedua (non-admin)** dan 
 ## 7. Catatan hosting
 
 - **Taruh bot di mesin terpisah dari node.** Kalau mesin node mati, alert tetap terkirim, dan `HEARTBEAT_URL` memberi tahu kalau bot sendiri yang mati.
-- Firewall node: izinkan **hanya IP mesin bot** ke port RPC 8545. Jangan buka 8545 ke publik.
+- Firewall node: izinkan **hanya IP mesin bot** ke port RPC 8585. Jangan buka 8585 ke publik.
 - Jangan aktifkan modul `personal`, `miner` atau `admin` di HTTP RPC (`--http.api`). Bot tidak membutuhkannya.
 - Untuk maintenance terencana, set `STALL_MINUTES=0` lalu restart bot agar tidak ada alert "head tidak naik".
 
@@ -315,29 +315,47 @@ src/
   push/                  Expo Push: client dan dispatcher
 ```
 
-## 9. Produksi: server248
+## 9. Produksi: server104
 
-Bot produksi jalan di **server248** dengan Docker Compose, dari clone git repo ini:
+Bot produksi jalan di **server104**, VM telemetry yang juga menjalankan stack CointMU-Telemetry, dengan Docker Compose dari clone git repo ini. server248 sudah dimatikan dan **tidak boleh dinyalakan lagi**: dua instance dengan `BOT_TOKEN` yang sama saling berebut update Telegram (`409 Conflict`) dan memposting block dua kali.
 
-| Item      | Nilai                                                                                   |
-| --------- | --------------------------------------------------------------------------------------- |
-| Folder    | `~/cointmu-bot` (clone `https://github.com/Cointmu-ORG/CointMU-Bot`)                    |
-| Project   | `cointmu-telegram-bot` (dikunci dengan `name:` di `docker-compose.yml`)                 |
-| Container | `cointmu-telegram-bot-bot-1`                                                            |
-| Volume DB | `cointmu-telegram-bot_bot-data` (`/data/bot.db` di container)                           |
-| Network   | `cointmu-telegram-bot_default`, 172.19.0.0/16                                           |
-| RPC       | lewat proxy nginx di host, yang mengizinkan 172.19.0.0/16; nilainya hanya ada di `.env` |
+| Item      | Nilai                                                                                          |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| Folder    | `/opt/cointmu-bot`, clone repo ini, milik `adminlab`, mode `750`                               |
+| Project   | `cointmu-telegram-bot` (dikunci dengan `name:` di `docker-compose.yml`)                        |
+| Container | `cointmu-telegram-bot-bot-1`                                                                   |
+| Volume DB | `cointmu-telegram-bot_bot-data` (`/data/bot.db` di container)                                  |
+| Network   | `cointmu-telegram-bot_default` (subnet bebas, tidak ada yang bergantung padanya)               |
+| RPC       | langsung ke RPC HTTP satu node (port 8585), tanpa proxy; alamatnya hanya ada di `.env`         |
+| Port host | tidak ada (modul pengumuman mati, `compose.announcements.yml` tidak dimuat)                    |
+| Log       | journald host → Alloy scope `bot` (CointMU-Telemetry) → Loki, `{job="cointmu-bot"}` di Grafana |
 
-- `.env` hanya ada di server (mode `600`), tidak pernah di git. Isi minimal `RPC_URL` dan `BOT_TOKEN` (lihat bagian 3 dan `.env.example`).
-- Nama project dikunci supaya volume dan network tetap sama, apa pun nama foldernya. Proxy RPC hanya mengizinkan subnet 172.19.0.0/16; kalau network dibuat ulang (mis. setelah `docker compose down`) dengan subnet lain, bot tidak bisa menjangkau node. Cek dengan `docker network inspect cointmu-telegram-bot_default`.
+- `.env` hanya ada di server (mode `600`), tidak pernah di git. Isinya `RPC_URL`, `BOT_TOKEN` dan `DISCORD_WEBHOOK_BLOCK_UPDATE` (bagian 3 dan 10); modul pengumuman dan `HEARTBEAT_URL` kosong.
+- Bot hanya memakai satu `RPC_URL`, tanpa failover. Node melihat bot sebagai IP server104 (NAT Docker), jadi firewall node harus mengizinkan IP itu ke port 8585. Kalau node itu mati, alert dikirim ke Telegram; ganti `RPC_URL` ke node lain lalu `docker compose up -d`.
+- Nama project dikunci supaya volume tetap sama, apa pun nama foldernya.
+- **DB mulai kosong** di server104 (2 Desember 2026), tanpa migrasi dari server248. Admin, chat pengumuman dan chat alert diatur ulang dengan `/claim`, `/setchat` dan `/setalert` (bagian 2). `START_BACKFILL` block terakhir disimpan diam-diam saat start pertama, jadi hanya block baru yang diumumkan.
+- Log dikirim ke Loki oleh Alloy di server104 (scope `bot` di repo CointMU-Telemetry), yang membaca journal container ini. Token bot, URL webhook, kode klaim, user ID dan chat ID disamarkan sebelum dikirim; log lengkap tetap ada di server (`docker compose logs bot`).
+
+### Deploy pertama
+
+Folder dibuat sekali dengan sudo, sisanya sebagai `adminlab`:
+
+```bash
+sudo install -d -o adminlab -g adminlab -m 750 /opt/cointmu-bot
+cd /opt/cointmu-bot
+git clone https://github.com/Cointmu-ORG/CointMU-Bot .
+(umask 077 && cp .env.example .env)   # lalu isi .env dengan editor, jangan lewat command line
+docker compose up -d --build
+docker compose logs bot | grep claimCode   # lalu /claim, /setchat, /setalert (bagian 2)
+```
 
 ### Deploy dari git
 
 Semua perubahan masuk lewat PR ke `main` (CI hijau dulu). Setelah merge:
 
 ```bash
-ssh server248
-cd ~/cointmu-bot
+ssh server104
+cd /opt/cointmu-bot
 git pull --ff-only
 docker compose up -d --build     # build dulu, lalu satu restart container
 docker compose logs -f bot       # cek "running" dan "digest sent"
@@ -351,7 +369,7 @@ docker compose logs -f bot       # cek "running" dan "digest sent"
 ### Rollback
 
 ```bash
-cd ~/cointmu-bot
+cd /opt/cointmu-bot
 git checkout <commit-sebelumnya>
 docker compose up -d --build
 ```
