@@ -6,8 +6,6 @@ import type { ChainBlock } from '../domain/block.js';
 export const READ_ONLY_METHODS = [
   'eth_blockNumber',
   'eth_getBlockByNumber',
-  'net_peerCount',
-  'eth_syncing',
   'eth_chainId',
 ] as const;
 export type ReadOnlyMethod = (typeof READ_ONLY_METHODS)[number];
@@ -44,8 +42,6 @@ export interface ChainReader {
   getBlockNumber(): Promise<number>;
   /** Null when the node has no block at that height (e.g. the chain just got shorter). */
   getBlock(number: number): Promise<ChainBlock | null>;
-  getPeerCount(): Promise<number>;
-  isSyncing(): Promise<boolean>;
   getChainId(): Promise<number>;
   close(): void;
 }
@@ -118,8 +114,6 @@ export function createChainReader(transport: RpcTransport): ChainReader {
       const raw = await call('eth_getBlockByNumber', [toQuantity(number), false]);
       return raw === null ? null : parseBlock(raw, number);
     },
-    getPeerCount: async () => parseQuantity(await call('net_peerCount'), 'net_peerCount'),
-    isSyncing: async () => (await call('eth_syncing')) !== false,
     getChainId: async () => parseQuantity(await call('eth_chainId'), 'eth_chainId'),
     close: () => transport.close(),
   };

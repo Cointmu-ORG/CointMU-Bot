@@ -24,20 +24,19 @@ const GETH_BLOCK = {
 };
 
 describe('read-only whitelist', () => {
-  it.each(['miner_start', 'personal_unlockAccount', 'admin_addPeer', 'eth_sendTransaction'])(
-    'refuses %s',
-    (method) => {
-      expect(() => assertReadOnlyMethod(method)).toThrow(ReadOnlyViolationError);
-    },
-  );
-
   it.each([
-    'eth_blockNumber',
-    'eth_getBlockByNumber',
+    'miner_start',
+    'personal_unlockAccount',
+    'admin_addPeer',
+    'eth_sendTransaction',
+    // Read-only, but nothing needs them since the Telegram health alerts are gone.
     'net_peerCount',
     'eth_syncing',
-    'eth_chainId',
-  ])('allows %s', (method) => {
+  ])('refuses %s', (method) => {
+    expect(() => assertReadOnlyMethod(method)).toThrow(ReadOnlyViolationError);
+  });
+
+  it.each(['eth_blockNumber', 'eth_getBlockByNumber', 'eth_chainId'])('allows %s', (method) => {
     expect(() => assertReadOnlyMethod(method)).not.toThrow();
   });
 
@@ -46,18 +45,16 @@ describe('read-only whitelist', () => {
     const transport: RpcTransport = {
       send: (method) => {
         sent.push(method);
-        return Promise.resolve(method === 'eth_syncing' ? false : '0x1');
+        return Promise.resolve('0x1');
       },
       close: () => undefined,
     };
     const reader = createChainReader(transport);
 
     await reader.getBlockNumber();
-    await reader.getPeerCount();
-    await reader.isSyncing();
     await reader.getChainId();
 
-    expect(sent).toEqual(['eth_blockNumber', 'net_peerCount', 'eth_syncing', 'eth_chainId']);
+    expect(sent).toEqual(['eth_blockNumber', 'eth_chainId']);
   });
 });
 

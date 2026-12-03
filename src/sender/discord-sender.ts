@@ -30,8 +30,8 @@ export interface DiscordSenderDeps {
 
 /**
  * Posts each block to Discord once it is final (CONFIRMATIONS), up to 10 embeds per message,
- * ascending. Runs in its own loop with its own `discord_sent` flag, so a Discord outage or
- * 429 never delays or repeats Telegram. A block is marked only after Discord accepted it.
+ * ascending. Tracks delivery in `discord_sent`: a block is marked only after Discord accepted
+ * it, so an outage or 429 delays blocks but never loses or repeats one.
  */
 export class DiscordSender {
   private pausedUntil = 0;

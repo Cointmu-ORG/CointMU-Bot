@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { App } from '../../src/app.js';
 import { DISCORD_BACKLOG_MAX_BLOCKS } from '../../src/sender/discord-sender.js';
-import { CHAT_ID, Harness } from '../support/harness.js';
+import { Harness } from '../support/harness.js';
 import { DISCORD_TEST_TOKEN } from '../support/mock-discord.js';
 
 /** testConfig uses CONFIRMATIONS=6: a block is final once 5 more are mined on top. */
@@ -23,16 +23,19 @@ async function seed(app: App): Promise<void> {
 }
 
 async function tickDiscord(app: App): Promise<void> {
-  await app.components.discordSender?.tick();
+  await app.components.discordSender.tick();
 }
 
-function telegramBlocks(h: Harness): string[] {
-  return h.telegram
-    .sentTo(CHAT_ID)
-    .flatMap((text) => [...text.matchAll(/Block: <code>#(\d+)<\/code>/g)].map((m) => m[1] ?? ''));
+/** The "🔗 Hash" field of every accepted block embed, without the backticks. */
+function postedHashes(h: Harness): string[] {
+  return h.discord
+    .accepted()
+    .flatMap((post) => post.embeds)
+    .flatMap((embed) => embed.fields?.filter((field) => field.name === '🔗 Hash') ?? [])
+    .map((field) => field.value.replaceAll('`', ''));
 }
 
-describe('Discord #block-update (mock RPC + mock Telegram + mock Discord)', () => {
+describe('Discord #block-update (mock RPC + mock Discord)', () => {
   let h: Harness;
 
   beforeEach(async () => {
@@ -74,30 +77,6 @@ describe('Discord #block-update (mock RPC + mock Telegram + mock Discord)', () =
     ]);
   });
 
-  it('does not change what Telegram sends', async () => {
-    const run = async (discordWebhookUrl?: null) => {
-      const harness = new Harness();
-      await harness.start();
-      const app = harness.createApp(discordWebhookUrl === null ? { discordWebhookUrl } : {});
-      await seed(app);
-      mineFinal(harness, 3);
-      await app.components.collector.tick();
-      await app.components.sender.tick();
-      await tickDiscord(app);
-      const sent = harness.telegram.sentTo(CHAT_ID);
-      const discordPosts = harness.discord.accepted().length;
-      await harness.close();
-      return { sent, discordPosts };
-    };
-
-    const withDiscord = await run();
-    const withoutDiscord = await run(null);
-
-    expect(withDiscord.discordPosts).toBe(1);
-    expect(withoutDiscord.discordPosts).toBe(0);
-    expect(withDiscord.sent).toEqual(withoutDiscord.sent);
-  });
-
   it('waits retry_after on HTTP 429 and then posts every block exactly once', async () => {
     const app = h.createApp();
     await seed(app);
@@ -117,19 +96,17 @@ describe('Discord #block-update (mock RPC + mock Telegram + mock Discord)', () =
     expect(h.discord.postedBlocks()).toEqual(range(FIRST_NEW_BLOCK, FIRST_NEW_BLOCK + 2));
   });
 
-  it('keeps Telegram going while Discord is down, then catches up without duplicates', async () => {
+  it('backs off while Discord is down, then catches up without duplicates', async () => {
     const app = h.createApp();
     await seed(app);
     h.discord.isDown = true;
     mineFinal(h, 4);
     await app.components.collector.tick();
 
-    await app.components.sender.tick();
     await tickDiscord(app);
     h.clock += BACKOFF_BASE_MS / 2;
     await tickDiscord(app);
 
-    expect(telegramBlocks(h)).toHaveLength(4 + BLOCKS_ON_TOP_FOR_FINAL);
     expect(h.discord.posts).toHaveLength(1);
     expect(h.discord.accepted()).toEqual([]);
 
@@ -148,7 +125,6 @@ describe('Discord #block-update (mock RPC + mock Telegram + mock Discord)', () =
     await seed(first);
     mineFinal(h, 3);
     await first.components.collector.tick();
-    await first.components.sender.tick();
     await tickDiscord(first);
     h.chain.mine();
     h.chain.mine();
@@ -160,12 +136,10 @@ describe('Discord #block-update (mock RPC + mock Telegram + mock Discord)', () =
     h.chain.mine();
     const second = h.createApp();
     await second.components.collector.tick();
-    await second.components.sender.tick();
     await tickDiscord(second);
 
     // 101..103 went out before the restart; 104..105 hit a 429. Head 111 now: up to 106 final.
     expect(h.discord.postedBlocks()).toEqual(range(FIRST_NEW_BLOCK, 106));
-    expect(telegramBlocks(h)).toEqual(range(FIRST_NEW_BLOCK, 111).map(String));
   });
 
   it('collapses a backlog over the cap into one summary and posts the newest blocks', async () => {
@@ -189,20 +163,43 @@ describe('Discord #block-update (mock RPC + mock Telegram + mock Discord)', () =
     expect(h.discord.postedBlocks()).toEqual(range(151, 150 + DISCORD_BACKLOG_MAX_BLOCKS));
   });
 
-  it('does nothing when no webhook is set, and never posts those blocks later', async () => {
-    const off = h.createApp({ discordWebhookUrl: null });
-    expect(off.components.discordSender).toBeNull();
-    await seed(off);
-    mineFinal(h, 2);
-    await off.components.collector.tick();
-    await h.stopApp(off);
+  it('never posts a block orphaned before it was final, only the branch that won', async () => {
+    const app = h.createApp();
+    await seed(app);
+    h.chain.mine();
+    h.chain.mine();
+    h.chain.mine();
+    await app.components.collector.tick();
+    await tickDiscord(app);
+    expect(h.discord.posts).toEqual([]);
 
+    // 102 and 103 lose to a longer branch 102'..104'; then 104' becomes final.
+    h.chain.reorg(2, 3);
+    for (let i = 0; i < BLOCKS_ON_TOP_FOR_FINAL; i += 1) h.chain.mine();
+    // The first tick resolves the fork up to the first new-branch block; the next catches up.
+    await app.components.collector.tick();
+    await app.components.collector.tick();
+    expect(app.components.blocks.getTip()?.number).toBe(h.chain.head);
+    await tickDiscord(app);
+
+    expect(h.discord.postedBlocks()).toEqual(range(FIRST_NEW_BLOCK, 104));
+    expect(postedHashes(h)).toEqual(
+      range(FIRST_NEW_BLOCK, 104).map((n) => h.chain.blocks[n]?.hash),
+    );
+  });
+
+  it('prints the payloads in dry-run instead of posting them', async () => {
+    const printed: string[] = [];
+    const app = h.createApp(
+      { isDryRun: true, discordWebhookUrl: null },
+      { dryRunPrint: (text) => printed.push(text) },
+    );
+    await seed(app);
     mineFinal(h, 1);
-    const on = h.createApp();
-    await on.components.collector.tick();
-    await tickDiscord(on);
+    await app.components.collector.tick();
+    await tickDiscord(app);
 
-    // Blocks stored while Discord was off are skipped; the first new one is 108.
-    expect(h.discord.postedBlocks()).toEqual([108]);
+    expect(h.discord.posts).toEqual([]);
+    expect(printed.join('')).toContain('#101');
   });
 });

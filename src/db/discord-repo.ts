@@ -15,7 +15,7 @@ interface RangeRow {
   last: number | null;
 }
 
-/** Discord #block-update delivery state (`blocks.discord_sent`), separate from Telegram's. */
+/** Discord #block-update delivery state (`blocks.discord_sent`). */
 export class DiscordRepo {
   private readonly pendingStmt;
   private readonly rangeStmt;

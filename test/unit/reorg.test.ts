@@ -22,8 +22,6 @@ function nodeWithFork(forkAt: number, head: number): ChainReader {
   return {
     getBlock: (n) => Promise.resolve(n > head ? null : chainBlock(n, n > forkAt ? 'b' : 'a')),
     getBlockNumber: () => Promise.resolve(head),
-    getPeerCount: () => Promise.resolve(1),
-    isSyncing: () => Promise.resolve(false),
     getChainId: () => Promise.resolve(1912),
     close: () => undefined,
   };

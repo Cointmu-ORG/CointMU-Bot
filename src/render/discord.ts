@@ -24,7 +24,7 @@ const field = (name: string, value: string, inline = false): EmbedField => ({
   ...(inline ? { inline } : {}),
 });
 
-/** One embed per final block, with the same data as the Telegram card (hashes in full). */
+/** One embed per final block, with every block field (hashes in full). */
 export function renderBlockEmbed(block: DiscordBlock, settings: RenderSettings): DiscordEmbed {
   const hashrate = block.hashrateHps === null ? 'n/a' : `≈ ${formatHashrate(block.hashrateHps)}`;
   const badges = renderBadges(block, tick);
@@ -53,7 +53,7 @@ export function renderSkippedEmbed(skipped: PendingRange): DiscordEmbed {
     title: '⏩ Discord tertinggal',
     description:
       `${formatThousands(skipped.count)} block (#${skipped.from}–#${skipped.to}) ` +
-      'tidak diposting satu per satu. Detailnya ada di Telegram.',
+      'tidak diposting satu per satu karena bot tertinggal.',
     color: COLOR_SKIPPED,
   };
 }
