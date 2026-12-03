@@ -30,11 +30,13 @@ services:
       timeout: 10s
       start_period: 90s
       retries: 3
+    # journald, so the host's Alloy (CointMU-Telemetry scope "bot") can ship the logs to Loki
+    # without access to the Docker socket. `docker compose logs` still works; the host's
+    # journald limits decide how long lines are kept.
     logging:
-      driver: json-file
+      driver: journald
       options:
-        max-size: 10m
-        max-file: '3'
+        tag: cointmu-telegram-bot
 
 volumes:
   bot-data:
