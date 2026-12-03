@@ -221,9 +221,27 @@ docker compose logs -f bot       # cek "running" dan "discord batch posted"
 ```
 
 - Restart aman: block yang sudah diposting tidak diposting ulang, block yang terlewat selama restart diposting setelahnya (bagian 4).
-- Sebelum deploy yang membawa migrasi DB, backup dulu:
-  `docker exec cointmu-telegram-bot-bot-1 node -e "require('better-sqlite3')('/data/bot.db',{readonly:true}).backup('/tmp/bot.db.bak').then(()=>console.log('ok'))"`
-  lalu `docker cp cointmu-telegram-bot-bot-1:/tmp/bot.db.bak ~/backups/bot.db-$(date +%F)`.
+- Sebelum deploy yang membawa migrasi DB, backup dulu (lihat "Backup DB" di bawah).
+
+### Backup DB
+
+`/tmp` di container adalah tmpfs, dan `docker cp` tidak bisa membaca tmpfs ("Could not find the file"). Jadi file backup dikeluarkan lewat `docker exec … cat`:
+
+```bash
+cd /opt/cointmu-bot
+install -d -m 700 ~/backups
+f=~/backups/bot.db-$(date +%F-%H%M)
+docker exec cointmu-telegram-bot-bot-1 node -e "require('better-sqlite3')('/data/bot.db',{readonly:true}).backup('/tmp/bot.db.bak').then(()=>console.log('ok'))"
+(umask 077 && docker exec cointmu-telegram-bot-bot-1 cat /tmp/bot.db.bak > "$f")
+docker exec cointmu-telegram-bot-bot-1 sha256sum /tmp/bot.db.bak && sha256sum "$f"   # kedua hash harus sama
+docker exec cointmu-telegram-bot-bot-1 rm /tmp/bot.db.bak
+```
+
+Cek backup-nya di container sekali pakai. Salinannya ditulis ke `/tmp` container itu, karena DB mode WAL tidak bisa dibuka dari folder read-only:
+
+```bash
+docker run --rm -i --network none cointmu-telegram-bot:local sh -c 'cat > /tmp/c.db && node -e "console.log(require(\"better-sqlite3\")(\"/tmp/c.db\").pragma(\"integrity_check\",{simple:true}))"' < "$f"   # harus "ok"
+```
 
 ### Rollback
 
