@@ -304,7 +304,7 @@ Admins write announcements in Discord with `/announce`. The bot stores them in S
 Client checks:
 
 1. `ethers.verifyMessage(payload, signature)` must equal the **embedded** address (ignore `signer`, it is informational).
-2. Then `JSON.parse(payload)` → `{version: 1, issuedAt, items: [...]}`. Items follow spec #22; optional fields are omitted. `startAt`/`endAt` are ISO 8601 with `+07:00`.
+2. Then `JSON.parse(payload)` → `{version: 1, issuedAt, items: [...]}`. Items follow spec #22; optional fields are omitted. `startAt`/`endAt` are ISO 8601 with `+07:00`. With `ANNOUNCE_POS_SWITCH_AT` set, the payload also has `posSwitch: {switchAt}`, which moves the desktop app's switch date.
 3. The feed holds only items live right now and is re-signed at least hourly, so a client can reject an `issuedAt` older than, say, 24 hours (replay).
 
 ### Push

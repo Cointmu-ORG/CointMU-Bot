@@ -13,6 +13,7 @@ export interface FeedPublisherDeps {
   readonly signer: Wallet;
   readonly log: Logger;
   readonly now: () => number;
+  readonly posSwitchAt: string | null;
 }
 
 /**
@@ -58,7 +59,10 @@ export class FeedPublisher {
     const fingerprint = active.map((a) => `${a.id}@${a.updatedAt}`).join(',');
     const isStale = now - this.signedAt >= FEED_MAX_AGE_MS;
     if (!isForced && !isStale && fingerprint === this.fingerprint) return;
-    this.feed = await signFeed(buildFeedPayload(active, now), this.deps.signer);
+    this.feed = await signFeed(
+      buildFeedPayload(active, now, this.deps.posSwitchAt),
+      this.deps.signer,
+    );
     this.fingerprint = fingerprint;
     this.signedAt = now;
     this.deps.log.info('announcement feed signed', { items: active.length });

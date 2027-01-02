@@ -59,7 +59,13 @@ export function createAnnouncements(
   const tokens = new PushTokensRepo(db);
   const bot = config.discord ? new DiscordAdminBot(config.discord, log) : null;
   const audit = new AuditLog(bot, log);
-  const publisher = new FeedPublisher({ repo, signer: new Wallet(config.signingKey), log, now });
+  const publisher = new FeedPublisher({
+    repo,
+    signer: new Wallet(config.signingKey),
+    log,
+    now,
+    posSwitchAt: config.posSwitchAt,
+  });
   const service = new AnnouncementService({
     repo,
     publisher,

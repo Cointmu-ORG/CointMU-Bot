@@ -57,6 +57,7 @@ describe('announcements (app + HTTP + mock Expo)', () => {
           isBehindProxy: false,
           discord: null,
           expoAccessToken: null,
+          posSwitchAt: null,
         },
       },
       { expoPushUrl: expoUrl },

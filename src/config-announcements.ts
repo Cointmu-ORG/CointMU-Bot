@@ -20,6 +20,8 @@ export interface AnnouncementsConfig {
   readonly discord: DiscordAdminConfig | null;
   /** Optional Expo "enhanced security" token; a secret. */
   readonly expoAccessToken: string | null;
+  /** ISO 8601 PoS switch time sent in the feed; null leaves the apps on their built-in date. */
+  readonly posSwitchAt: string | null;
 }
 
 const linkPrefix = z
@@ -53,6 +55,12 @@ export const announcementEnvShape = {
     .regex(SNOWFLAKE_PATTERN, 'must be a Discord channel id')
     .optional(),
   EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
+  ANNOUNCE_POS_SWITCH_AT: z.iso
+    .datetime({
+      offset: true,
+      error: 'must be ISO 8601 with a zone, e.g. 2027-01-07T00:00:00+07:00',
+    })
+    .optional(),
 };
 
 type AnnouncementEnv = z.output<z.ZodObject<typeof announcementEnvShape>>;
@@ -96,6 +104,7 @@ export function resolveAnnouncements(
       isBehindProxy: e.HTTP_BEHIND_PROXY,
       discord,
       expoAccessToken: e.EXPO_ACCESS_TOKEN ?? null,
+      posSwitchAt: e.ANNOUNCE_POS_SWITCH_AT ?? null,
     },
     issues,
   };

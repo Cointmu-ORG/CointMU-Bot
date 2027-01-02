@@ -55,6 +55,7 @@ export class AnnouncementFixture {
     signer: this.signer,
     log: silentLog,
     now: () => this.clock,
+    posSwitchAt: null,
   });
   readonly service = new AnnouncementService({
     repo: this.repo,

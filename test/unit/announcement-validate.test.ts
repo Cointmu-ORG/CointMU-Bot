@@ -132,7 +132,7 @@ describe('signed feed', () => {
 
   it('carries the spec fields and verifies against the signer address', async () => {
     const wallet = new Wallet(TEST_SIGNING_KEY);
-    const feed = await signFeed(buildFeedPayload([announcement], T0), wallet);
+    const feed = await signFeed(buildFeedPayload([announcement], T0, null), wallet);
 
     expect(verifyMessage(feed.payload, feed.signature)).toBe(wallet.address);
     expect(JSON.parse(feed.payload)).toEqual({
@@ -155,9 +155,16 @@ describe('signed feed', () => {
     });
   });
 
+  it('carries the PoS switch time only when it is set', () => {
+    const switchAt = '2027-01-07T00:00:00+07:00';
+
+    expect(buildFeedPayload([], T0, switchAt).posSwitch).toEqual({ switchAt });
+    expect(buildFeedPayload([], T0, null)).not.toHaveProperty('posSwitch');
+  });
+
   it('fails verification once the payload is altered', async () => {
     const wallet = new Wallet(TEST_SIGNING_KEY);
-    const feed = await signFeed(buildFeedPayload([announcement], T0), wallet);
+    const feed = await signFeed(buildFeedPayload([announcement], T0, null), wallet);
     const tampered = feed.payload.replace('Node upgrade', 'Send CMU to 0xevil');
 
     expect(verifyMessage(tampered, feed.signature)).not.toBe(wallet.address);

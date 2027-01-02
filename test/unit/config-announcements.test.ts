@@ -49,7 +49,20 @@ describe('announcement config', () => {
         auditChannelId: CHANNEL_ID,
       },
       expoAccessToken: null,
+      posSwitchAt: null,
     });
+  });
+
+  it('takes a PoS switch time with a zone, and refuses one without', () => {
+    const env = { ...base, ...DISCORD, ANNOUNCE_SIGNING_KEY: SIGNING_KEY, HTTP_PORT: '8080' };
+    const switchAt = '2027-01-07T00:00:00+07:00';
+
+    expect(loadConfig({ ...env, ANNOUNCE_POS_SWITCH_AT: switchAt }).announcements).toMatchObject({
+      posSwitchAt: switchAt,
+    });
+    expect(issuesOf({ ...env, ANNOUNCE_POS_SWITCH_AT: '2027-01-07 00:00' })[0]).toMatch(
+      /^ANNOUNCE_POS_SWITCH_AT: must be ISO 8601/,
+    );
   });
 
   it('needs no Discord settings in dry-run', () => {
