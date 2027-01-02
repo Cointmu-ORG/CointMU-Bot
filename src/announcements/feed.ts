@@ -24,6 +24,8 @@ export interface FeedPayload {
   /** Clients may reject a feed issued too long ago (the bot re-signs at least hourly). */
   readonly issuedAt: string;
   readonly items: readonly FeedItem[];
+  /** Moves the desktop app's PoS switch date; omitted, the app uses its built-in date. */
+  readonly posSwitch?: { readonly switchAt: string };
 }
 
 /**
@@ -53,8 +55,17 @@ export function toFeedItem(a: Announcement): FeedItem {
   };
 }
 
-export function buildFeedPayload(active: readonly Announcement[], now: number): FeedPayload {
-  return { version: FEED_VERSION, issuedAt: toWibIso(now), items: active.map(toFeedItem) };
+export function buildFeedPayload(
+  active: readonly Announcement[],
+  now: number,
+  posSwitchAt: string | null,
+): FeedPayload {
+  return {
+    version: FEED_VERSION,
+    issuedAt: toWibIso(now),
+    items: active.map(toFeedItem),
+    ...(posSwitchAt ? { posSwitch: { switchAt: posSwitchAt } } : {}),
+  };
 }
 
 export async function signFeed(payload: FeedPayload, signer: Wallet): Promise<SignedFeed> {
